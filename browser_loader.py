@@ -11,11 +11,12 @@ import ast
 import os
 import platform
 import shutil
+import sys
 import time
 
 
 REAL_BASE_URL = "https://evoting.kstu.edu.gh/access/"
-DATA_FILE = Path(__file__).with_name("list.txt")
+DATA_FILE = Path(__file__).with_name("2026_first_list.txt")
 
 
 def build_url(hash_value):
@@ -181,6 +182,8 @@ def get_chromium_driver():
 
     options = webdriver.ChromeOptions()
     options.binary_location = chromium_path
+    options.add_argument("--no-first-run")
+    options.add_argument("--no-default-browser-check")
     # options.add_argument("--headless")
 
     if chromedriver_path:
@@ -201,6 +204,8 @@ def get_edge_driver():
 
     options = webdriver.EdgeOptions()
     options.binary_location = edge_path
+    options.add_argument("--no-first-run")
+    options.add_argument("--no-default-browser-check")
     # options.add_argument("--headless")
 
     if edgedriver_path:
@@ -284,7 +289,15 @@ def load_data(path):
 
 def fill_login_form(driver, index_number, token, hash_value):
     url = build_url(hash_value)
+    print(f"Opening URL: {url}")
+    driver.set_page_load_timeout(30)
     driver.get(url)
+    print(f"Browser landed on: {driver.current_url}")
+
+    if "evoting.kstu.edu.gh" not in driver.current_url:
+        raise WebDriverException(
+            f"Expected evoting.kstu.edu.gh, but browser is at {driver.current_url}"
+        )
 
     wait = WebDriverWait(driver, 15)
 
@@ -304,10 +317,15 @@ def fill_login_form(driver, index_number, token, hash_value):
 
 
 def main():
-    data = load_data(DATA_FILE)
+    data_file = Path(sys.argv[1]).expanduser() if len(sys.argv) > 1 else DATA_FILE
+    if not data_file.is_absolute():
+        data_file = Path(__file__).resolve().parent / data_file
+
+    print(f"Loading data from: {data_file}")
+    data = load_data(data_file)
 
     if not data:
-        print(f"No valid rows found in {DATA_FILE}")
+        print(f"No valid rows found in {data_file}")
         return
 
     try:
