@@ -1,6 +1,7 @@
 import requests
 import random
 import time
+import json
 
 # =============== CONFIG ===============
 BASE_URL = "https://evoting.kstu.edu.gh"
@@ -9,74 +10,140 @@ DASHBOARD_URL = f"{BASE_URL}/app/dashboard"
 LOAD_POSITION_URL = f"{BASE_URL}/app/load-next-position"
 SUBMIT_VOTE_URL = f"{BASE_URL}/app/submit-dynamic-votes"
 LOGOUT_URL = f"{BASE_URL}/voter-logout"
-PRESIDENTIAL_ID = "805"  # The candidate ID you always want to vote for
 ELECTION_ID_DEFAULT = 136
+
+# =============== POSITION AND CANDIDATE CONFIGURATION ===============
+# Define all positions with their IDs and candidate IDs
+POSITIONS = [
+    {
+        "id": 689,
+        "name": "PRESIDENT",
+        "type": "multiple",
+        "candidate_id": "971"  # Asare Nana Adu
+    },
+    {
+        "id": 690,
+        "name": "GENERAL SECRETARY",
+        "type": "multiple",
+        "candidate_id": "976"  # Agyemang Daniella
+    },
+    {
+        "id": 691,
+        "name": "TREASURER",
+        "type": "multiple",
+        "candidate_id": "978"  # Nsiah Donkor Richard
+    },
+    {
+        "id": 692,
+        "name": "PUBLIC RELATIONS OFFICER",
+        "type": "multiple",
+        "candidate_id": "980"  # A. Wahab Illiasu Shariffudeen
+    },
+    {
+        "id": 693,
+        "name": "WOMEN'S COMMISSIONER",
+        "type": "unopposed",
+        "candidate_id": None  # Unopposed - will vote YES/NO
+    },
+    {
+        "id": 694,
+        "name": "GNUTS AMBASSADOR",
+        "type": "multiple",
+        "candidate_id": "983"  # Amankwah Opoku Henry
+    },
+    {
+        "id": 695,
+        "name": "GNUTS SECRETARY",
+        "type": "multiple",
+        "candidate_id": "986"  # Coffie Georgina Nana Ama
+    },
+    {
+        "id": 696,
+        "name": "GNUTS TREASURER",
+        "type": "multiple",
+        "candidate_id": "989"  # Angela Dei-Amponsah
+    }
+]
 
 # =============== ACCOUNT LIST ===============
 accounts = [
-['052141360029', 'EYB2VN', 'd66252f82817d351884b414fc9ea99b4'],
-['052422550134', 'ZPR46B', '5528745f727d83aa8bc0eb3d6f008cc2'],
-['052412130070', '4YPF4Q', '0f864581ac02c4befda9b485ea853f1e'],
-['052341230136', 'NZ7U4J', '5f7e665f5ad930541bb8697bbac59b57'],
-['052443100298', 'R4LLH4', '818f28419f173d06e738b63a1a7df3e9'],
-['052420810016', '2CWPG3', 'e7e87c45d97253dd70cec539680c7a34'],
-['052241130005', 'WKP247', '36c55096f5964a1c5b7eee176ed0a726'],
-['052441340035', '2W8472', '6d4675650b8dc65329e32ae0f21ce43f'],
-['052430420042', 'JQB6R7', '629a20ff37090cee45a0c4feecd6ac3c'],
-['052341360010', 'UQRR4A', '2c5a4f1f4a676a34351875fb649c681f'],
-['052341980005', '9Q3P4Z', '4d7dc6af6f818854d45f25f3ddadfb9b'],
-['052341230122', 'TN64BJ', '5ace8ed2f6d2bfe434027ba118b1466a'],
-['052420810115', 'B48EXA', 'ce53acfbb2cb58df20e37df84c279161'],
-['052420720009', 'W46P53', '20329bb119a9d2206fee23dd96ef875b'],
-['052430420033', 'Q8PX46', '2e9d7bea25dfeb67bb70de3ee8cfbaaa'],
-['052430420030', '2BJLKM', '9283121f487bccab37f8a1aabeaf1970'],
-['052430420002', '3PEWYR', '7bacdd3e0379e5fa245e6a61a2c21403']
+    ['052442040046', 'JD6W49', '8deca2b798ddb2860b3e90bf92034079'],
+    ['052530450005', 'AQLJ6E', 'ef051f0896922b578a0c14a480933711'],
+    ['052541360214', '6Z4CR2', '5c82c3d9318f3ef2cd1bad89cb476d0c']
 ]
 
-# =============== HELPERS ===============
-def load_position(session, position_id):
+# =============== HELPER FUNCTIONS ===============
+def login(session, username, password, url_hash):
+    """Login to the voting system"""
+    login_payload = {
+        "username": username,
+        "password": password,
+        "url": url_hash
+    }
+    
     try:
-        res = session.get(f"{LOAD_POSITION_URL}/{position_id}", timeout=10)
-        if res.status_code == 200:
-            return res.json()
+        response = session.post(LOGIN_URL, data=login_payload, timeout=10)
+        if response.status_code == 200:
+            return response.json()
         else:
-            print(f"❌ Failed to load position {position_id} - HTTP {res.status_code}")
+            print(f"❌ Login failed with status: {response.status_code}")
+            return None
+    except Exception as e:
+        print(f"❌ Login exception: {e}")
+        return None
+
+def load_position(session, position_id):
+    """Load position data from server"""
+    try:
+        url = f"{LOAD_POSITION_URL}/{position_id}"
+        print(f"📡 Loading position {position_id} from: {url}")
+        response = session.get(url, timeout=10)
+        
+        if response.status_code == 200:
+            data = response.json()
+            print(f"✅ Position data loaded successfully")
+            return data
+        else:
+            print(f"❌ Failed to load position {position_id} - HTTP {response.status_code}")
+            print(f"Response: {response.text[:200]}")
             return None
     except Exception as e:
         print(f"❌ Exception while loading position {position_id}: {e}")
         return None
 
 def submit_vote(session, vote_payload):
+    """Submit vote for a position"""
     try:
-        res = session.post(SUBMIT_VOTE_URL, data=vote_payload, timeout=10)
-        print("\n📤 Submitted payload:", vote_payload)
-        print("🌐 Status:", res.status_code)
-        print("🔍 Response:", res.text[:300])
-        if res.status_code == 200:
-            return res.json()
+        print(f"📤 Submitting vote...")
+        response = session.post(SUBMIT_VOTE_URL, data=vote_payload, timeout=10)
+        
+        print(f"🌐 Response Status: {response.status_code}")
+        print(f"📝 Response Text: {response.text[:300]}")
+        
+        if response.status_code == 200:
+            try:
+                return response.json()
+            except:
+                return {"status": "success", "message": response.text}
         else:
-            return {"status": "fail", "message": f"HTTP {res.status_code}"}
+            return {"status": "fail", "message": f"HTTP {response.status_code}", "text": response.text}
     except Exception as e:
-        print("❌ Exception while submitting vote:", e)
-        return {"status": "fail", "message": "Exception occurred"}
+        print(f"❌ Exception while submitting vote: {e}")
+        return {"status": "fail", "message": str(e)}
 
-def print_vote_choice(payload):
-    if "candidate" in payload:
-        print(f"🗳️ Voted for: Candidate ID {payload['candidate']}")
-    else:
-        for key, value in payload.items():
-            if value in ["yes", "no"]:
-                print(f"🗳️ Voted: {value.upper()} for position {key}")
-
-def build_vote_payload(position_data):
-    pos_id = position_data['position_id']
-    pos_type = position_data['position_type']
+def build_vote_payload(position_data, position_config):
+    """Build the vote payload for a specific position"""
+    # Extract data from position response
+    pos_id = position_data.get('position_id')
+    pos_type = position_data.get('position_type')
     election_id = position_data.get('election_id') or ELECTION_ID_DEFAULT
-    button = position_data['button']
-    next_position = position_data['next_position']
-    position_name = position_data['position_name'].upper()
-    candidates = position_data['candidates']
-
+    button = position_data.get('button', 'Vote')
+    next_position = position_data.get('next_position', '')
+    
+    # Get position name from config
+    position_name = position_config['name']
+    
+    # Build base payload
     payload = {
         "position": pos_id,
         "position-type": pos_type,
@@ -84,85 +151,174 @@ def build_vote_payload(position_data):
         "next-position": next_position,
         "submit": button
     }
-
+    
+    # Handle different position types
     if pos_type == "multiple":
-        if position_name == "PRESIDENT":
-            payload["candidate"] = PRESIDENTIAL_ID
+        # Use the predefined candidate ID
+        candidate_id = position_config.get('candidate_id')
+        if candidate_id:
+            payload["candidate"] = candidate_id
+            print(f"✅ Voting for {position_name} with candidate ID: {candidate_id}")
         else:
-            payload["candidate"] = random.choice(candidates)["id"]
-
+            # Fallback to random if no candidate specified
+            candidates = position_data.get('candidates', [])
+            if candidates:
+                random_candidate = random.choice(candidates)
+                payload["candidate"] = random_candidate.get('id')
+                print(f"⚠️ Using random candidate: {random_candidate.get('name')} (ID: {random_candidate.get('id')})")
+            else:
+                print(f"❌ No candidates found for {position_name}")
+                return None
+                
     elif pos_type == "unopposed":
-        payload[str(pos_id)] = random.choice(["yes", "no"])
-
+        # For unopposed positions, vote YES or NO
+        vote_choice = random.choice(["yes", "no"])
+        payload[str(pos_id)] = vote_choice
+        print(f"✅ Voting {vote_choice.upper()} for unopposed position: {position_name}")
+    
     return payload
 
-# =============== VOTING FUNCTION ===============
-def vote(username, password, url_hash):
-    session = requests.Session()
+def process_position_vote(session, position_config, visited_positions):
+    """Process voting for a single position"""
+    position_id = position_config['id']
+    position_name = position_config['name']
+    
+    # Check if already voted for this position
+    if position_id in visited_positions:
+        print(f"⏭️ Already voted for {position_name}, skipping...")
+        return True, None
+    
+    # Load position data from server
+    print(f"\n{'='*50}")
+    print(f"📌 Processing: {position_name} (ID: {position_id})")
+    position_data = load_position(session, position_id)
+    
+    if not position_data:
+        print(f"❌ Failed to load data for {position_name}")
+        return False, None
+    
+    # Extract position details from response
+    pos_id = position_data.get('position_id', position_id)
+    pos_type = position_data.get('position_type', position_config['type'])
+    position_name_from_server = position_data.get('position_name', position_name)
+    
+    print(f"📋 Position: {position_name_from_server}")
+    print(f"📋 Type: {pos_type}")
+    print(f"📋 ID: {pos_id}")
+    
+    # Build vote payload
+    vote_payload = build_vote_payload(position_data, position_config)
+    if not vote_payload:
+        print(f"❌ Failed to build payload for {position_name}")
+        return False, None
+    
+    print(f"📦 Payload: {json.dumps(vote_payload, indent=2)}")
+    
+    # Submit the vote
+    response = submit_vote(session, vote_payload)
+    
+    # Mark as visited
+    visited_positions.add(position_id)
+    
+    # Check if voting was successful
+    if response and response.get('status') == 'success':
+        print(f"✅ Successfully voted for {position_name}")
+        return True, position_data.get('next_position')
+    elif response and response.get('message') == 'success':
+        print(f"✅ Successfully voted for {position_name}")
+        return True, position_data.get('next_position')
+    else:
+        print(f"❌ Failed to vote for {position_name}")
+        if response:
+            print(f"Response: {response}")
+        return False, None
 
-    login_payload = {
-        "username": username,
-        "password": password,
-        "url": url_hash
-    }
-
-    login_response = session.post(LOGIN_URL, data=login_payload)
-
+def logout(session):
+    """Logout from the system"""
     try:
-        login_json = login_response.json()
-        print("\n[+] Login response:", login_json)
-        if login_json.get("login_status") != "success":
-            print("❌ Login failed for", username)
-            return
+        response = session.get(LOGOUT_URL, timeout=5)
+        print(f"👋 Logged out successfully")
+        return True
     except Exception as e:
-        print("❌ Unexpected login response for", username, ":", login_response.text)
+        print(f"⚠️ Error during logout: {e}")
+        return False
+
+# =============== MAIN VOTING FUNCTION ===============
+def vote(username, password, url_hash):
+    """Main voting function"""
+    print(f"\n{'='*60}")
+    print(f"🚀 Starting voting process for: {username}")
+    print(f"{'='*60}")
+    
+    # Create session
+    session = requests.Session()
+    
+    # 1. Login
+    print("\n🔐 Attempting login...")
+    login_response = login(session, username, password, url_hash)
+    
+    if not login_response or login_response.get('login_status') != 'success':
+        print(f"❌ Login failed for {username}")
+        print(f"Response: {login_response}")
         return
-
-    position_id = 1
+    
+    print(f"✅ Login successful for {username}")
+    print(f"Redirect: {login_response.get('redirect_url', 'N/A')}")
+    
+    # 2. Vote for each position
     visited_positions = set()
-    tries = 0
-    max_tries = 3
-
-    while tries < max_tries:
-        position_data = load_position(session, position_id)
-        if not position_data:
-            print("❌ No position data received.")
-            break
-
-        pos_id = position_data['position_id']
-        if pos_id in visited_positions:
-            print("🚨 Already voted for position", pos_id)
-            break
-
-        visited_positions.add(pos_id)
-        print(f"\n📌 Voting for: {position_data['position_name']} (type: {position_data['position_type']})")
-
-        vote_payload = build_vote_payload(position_data)
-        print_vote_choice(vote_payload)
-
-        response = submit_vote(session, vote_payload)
-
-        if response is None or response.get("status") == "fail":
-            print("❌ Voting failed or response was empty.")
-            break
-
-        if response.get("message") == "success":
-            print("🎉 All votes submitted successfully.")
-            break
-
-        try:
-            position_id = int(response["message"])
-        except Exception as e:
-            print(f"❌ Couldn't parse next position ID: {response['message']}")
-            break
-
-        tries += 1
-        time.sleep(4)
-
-    session.get(LOGOUT_URL)
-    print("👋 Logged out", username)
+    successful_votes = 0
+    failed_votes = 0
+    
+    for position_config in POSITIONS:
+        position_name = position_config['name']
+        position_id = position_config['id']
+        
+        # Check if we've already voted for this position
+        if position_id in visited_positions:
+            print(f"⏭️ Already voted for {position_name}, skipping...")
+            continue
+        
+        # Process the vote
+        success, next_pos = process_position_vote(session, position_config, visited_positions)
+        
+        if success:
+            successful_votes += 1
+        else:
+            failed_votes += 1
+        
+        # Add a delay between votes to avoid rate limiting
+        if position_config != POSITIONS[-1]:  # Don't wait after the last position
+            print(f"⏳ Waiting 2 seconds before next position...")
+            time.sleep(2)
+    
+    # 3. Logout
+    print(f"\n{'='*60}")
+    print(f"📊 Voting Summary for {username}:")
+    print(f"   ✅ Successful votes: {successful_votes}")
+    print(f"   ❌ Failed votes: {failed_votes}")
+    print(f"   📌 Total positions processed: {successful_votes + failed_votes}")
+    print(f"{'='*60}")
+    
+    logout(session)
+    print(f"🎉 Voting process completed for {username}")
 
 # =============== RUN LOOP ===============
-for user, pwd, hash_url in accounts:
-    vote(user, pwd, hash_url)
-    time.sleep(2)
+if __name__ == "__main__":
+    print("🚀 KSTU Voting Bot Starting...")
+    print(f"📋 Total accounts to process: {len(accounts)}")
+    print(f"📋 Total positions to vote for: {len(POSITIONS)}")
+    
+    for idx, (user, pwd, hash_url) in enumerate(accounts, 1):
+        print(f"\n{'#'*60}")
+        print(f"Processing account {idx}/{len(accounts)}: {user}")
+        print(f"{'#'*60}")
+        
+        vote(user, pwd, hash_url)
+        
+        # Wait between accounts
+        if idx < len(accounts):
+            print(f"\n⏳ Waiting 5 seconds before next account...")
+            time.sleep(5)
+    
+    print("\n🎯 All accounts processed successfully!")

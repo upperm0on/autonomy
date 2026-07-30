@@ -3,8 +3,8 @@ import time
 
 # =============== CONFIG ===============
 BASE_URL = "https://evoting.kstu.edu.gh"
-USERNAME = "052430310005"
-PASSWORD = "38M6CZ"
+USERNAME = "052341190038"
+PASSWORD = "3EZNQY"
 LOGIN_URL = f"{BASE_URL}/authenticate-voter"
 LOAD_POSITION_URL = f"{BASE_URL}/app/load-next-position"
 
@@ -14,7 +14,7 @@ session = requests.Session()
 payload = {
     "username": USERNAME,
     "password": PASSWORD,
-    "url": "3437ec9976ba7b1bd199d80e53caade8"  # Hidden input value
+    "url": "1e9049658f6eab1d44121290dba726c5"  # Hidden input value
 }
 
 login_response = session.post(LOGIN_URL, data=payload)

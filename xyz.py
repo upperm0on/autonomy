@@ -113,7 +113,7 @@ def open_chat(name):
             re.IGNORECASE | re.DOTALL,
         )
 
-        with open("2026_first_list.txt", "w") as f:
+        with open("2026_first_list11.txt", "w") as f:
             print("Listening for messages... Press Ctrl+C in terminal to stop.")
             while True:
                 # 3. Get messages using the updated class names
