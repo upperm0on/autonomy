@@ -300,59 +300,6 @@ def wait_for_new_tab(driver, existing_handles):
     return new_handles[-1]
 
 
-def prevent_form_submission(driver):
-    driver.execute_script(
-        """
-        if (window.__browserLoaderPreventSubmit) {
-            return;
-        }
-
-        window.__browserLoaderPreventSubmit = true;
-
-        const blockSubmit = (event) => {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            console.warn("browser_loader.py blocked form submission.");
-            return false;
-        };
-
-        document.addEventListener("submit", blockSubmit, true);
-        document.addEventListener("keydown", (event) => {
-            if (event.key !== "Enter") {
-                return;
-            }
-
-            const target = event.target;
-            if (!target || !target.closest || !target.closest("form")) {
-                return;
-            }
-
-            event.preventDefault();
-            event.stopImmediatePropagation();
-        }, true);
-
-        HTMLFormElement.prototype.submit = function () {
-            console.warn("browser_loader.py blocked form.submit().");
-            return false;
-        };
-
-        if (HTMLFormElement.prototype.requestSubmit) {
-            HTMLFormElement.prototype.requestSubmit = function () {
-                console.warn("browser_loader.py blocked form.requestSubmit().");
-                return false;
-            };
-        }
-
-        document.querySelectorAll(
-            "button[type='submit'], input[type='submit'], button:not([type])"
-        ).forEach((control) => {
-            control.dataset.browserLoaderOriginalType = control.getAttribute("type") || "";
-            control.setAttribute("type", "button");
-        });
-        """
-    )
-
-
 def open_all_rows_in_tabs(driver, data):
     driver.set_page_load_timeout(30)
 
@@ -387,8 +334,6 @@ def fill_login_form(driver, index_number, token):
 
     username = wait.until(EC.presence_of_element_located((By.ID, "username")))
     password = wait.until(EC.presence_of_element_located((By.ID, "userpassword")))
-
-    prevent_form_submission(driver)
 
     username.clear()
     username.send_keys(index_number)
