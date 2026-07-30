@@ -287,19 +287,50 @@ def load_data(path):
     return rows
 
 
-def fill_login_form(driver, index_number, token, hash_value):
-    url = build_url(hash_value)
-    print(f"Opening URL: {url}")
+def wait_for_new_tab(driver, existing_handles):
+    wait = WebDriverWait(driver, 10)
+    wait.until(lambda browser: len(browser.window_handles) > len(existing_handles))
+
+    new_handles = [
+        handle for handle in driver.window_handles if handle not in existing_handles
+    ]
+    if not new_handles:
+        raise WebDriverException("A new tab was opened, but its handle was not found")
+
+    return new_handles[-1]
+
+
+def open_all_rows_in_tabs(driver, data):
     driver.set_page_load_timeout(30)
-    driver.get(url)
+
+    original_handle = driver.current_window_handle
+    opened_tabs = []
+
+    for i, row in enumerate(data, start=1):
+        url = build_url(row["hash"])
+        print(f"Opening tab {i}: {url}")
+
+        existing_handles = set(driver.window_handles)
+        driver.execute_script("window.open(arguments[0], '_blank');", url)
+        tab_handle = wait_for_new_tab(driver, existing_handles)
+
+        opened_tabs.append((i, row, tab_handle))
+
+    if original_handle in driver.window_handles and opened_tabs:
+        driver.switch_to.window(opened_tabs[0][2])
+
+    return opened_tabs
+
+
+def fill_login_form(driver, index_number, token):
+    wait = WebDriverWait(driver, 15)
+    wait.until(lambda browser: "evoting.kstu.edu.gh" in browser.current_url)
     print(f"Browser landed on: {driver.current_url}")
 
     if "evoting.kstu.edu.gh" not in driver.current_url:
         raise WebDriverException(
             f"Expected evoting.kstu.edu.gh, but browser is at {driver.current_url}"
         )
-
-    wait = WebDriverWait(driver, 15)
 
     username = wait.until(EC.presence_of_element_located((By.ID, "username")))
     password = wait.until(EC.presence_of_element_located((By.ID, "userpassword")))
@@ -334,18 +365,21 @@ def main():
         print(e)
         return
 
-    try:
-        for i, row in enumerate(data, start=1):
-            try:
-                print(f"Processing row {i}: {row['index_number']}")
-                fill_login_form(driver, row["index_number"], row["token"], row["hash"])
-                time.sleep(1)
-            except TimeoutException:
-                print(f"Timeout on row {i}: {row['index_number']}")
-            except WebDriverException as e:
-                print(f"Selenium error on row {i}: {e}")
-    finally:
-        driver.quit()
+    opened_tabs = open_all_rows_in_tabs(driver, data)
+
+    for i, row, tab_handle in opened_tabs:
+        try:
+            print(f"Processing row {i}: {row['index_number']}")
+            driver.switch_to.window(tab_handle)
+            fill_login_form(driver, row["index_number"], row["token"])
+            time.sleep(1)
+        except TimeoutException:
+            print(f"Timeout on row {i}: {row['index_number']}")
+        except WebDriverException as e:
+            print(f"Selenium error on row {i}: {e}")
+
+    print("Done. Selenium session is still open. Press Enter to close this script.")
+    input()
 
 
 if __name__ == "__main__":
